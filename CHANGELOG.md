@@ -5,6 +5,29 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.7.4 - 2026-12-08 - independent check: validation numbers corrected, two pipeline bugs fixed
+
+**Why:** the user asked for an independent agent to check and correct the code and process after a review found
+overstated claims in v3.7.1-v3.7.3.
+
+**Corrected analysis:** `validation/review_fix_20261208/` (README with old -> new table, results.json, figures r1-r6,
+scripts). Old folders are unchanged. Main corrections: swing peak counted once per stride (50.1 / 45.7 / 48.7 deg for
+iPad / Pi left / Pi right, was 53.4 / 47.4 / 53.0); validation stride cap 3.5 s instead of 2.5 s (stride 2.57 s, pace
+about 0.35-0.55 m/s, was 0.55); one cut-off for stroke and our passes (our normal passes above the healthy limit:
+44-75 %, was 67-81 %); speed-matched lab-to-lab benchmark (median 3.7, p90 6.0 deg, was 5.1 / 8.4); stroke-detection
+AUC about 0.75-0.78 per Pi pass (was 0.84 / 0.80); no equivalence CI inside +-5 deg; leg-to-leg threshold not usable
+yet; 430 healthy people used (was 451).
+
+**Withdrawn:** "swing peak within +-5 deg of healthy" and "within normal tolerance" for the Pi. Still holds: healthy
+curve shape, stance more bent, all stiff passes below every healthy limit, iPad gap inside healthy spread.
+
+**Fixed:** `scripts/gait_report.py` stride search cap 3.0 -> 4.5 s (slow walker strides were dropped);
+`gait3d/angle_model.py` any model-load error now falls back to the ridge copy. 60 tests pass.
+
+**Open:** validation deck still shows the old numbers; unify the stride cap across scripts; raw.mp4 fps metadata.
+
+---
+
 ## v3.7.3 - 2026-11-25 - remaining validation charts redone with all 7 datasets
 
 **Why:** the user asked whether every slide of the validation deck used the new datasets. Four charts still used only

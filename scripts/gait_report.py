@@ -42,6 +42,10 @@ DEFAULTS = dict(
     right_leg_warning=True,       # CHANGELOG v3.5.0: right knee poorly seen by cam1
     use_right=False,              # v3.6.1: right knee excluded from flags/recommendations unless --use-right
 )
+# Review fix 2026-12-08: the stride search stopped at 3.0 s, but the normative table it is matched against goes down
+# to 0.28 m/s (stride 4.28 s) and walker strides of 2.6-3.5 s are common (validation/review_fix_20261208), so slow
+# strides were silently dropped and slow walkers could never be speed-matched. 4.5 s covers the whole table.
+MAX_STRIDE_S = 4.5
 
 
 def load(path):
@@ -75,7 +79,7 @@ def period(u, v):
     ac = np.correlate(x, x, 'full')[len(x) - 1:]
     ac /= ac[0]
     dt = u[1] - u[0]
-    lo, hi = int(0.7 / dt), min(len(ac) - 1, int(3.0 / dt))
+    lo, hi = int(0.7 / dt), min(len(ac) - 1, int(MAX_STRIDE_S / dt))
     if hi <= lo:
         return np.nan
     k = lo + int(np.argmax(ac[lo:hi]))
@@ -98,7 +102,7 @@ def strides(u, v):
         pk, _ = find_peaks(vv, height=thr, distance=int(0.7 * 30), prominence=10)
         for i, j in zip(pk[:-1], pk[1:]):
             T = uu[j] - uu[i]
-            if 0.7 <= T <= 3.0 and (not np.isfinite(Tp) or abs(T - Tp) <= 0.25 * Tp):
+            if 0.7 <= T <= MAX_STRIDE_S and (not np.isfinite(Tp) or abs(T - Tp) <= 0.25 * Tp):
                 seg = vv[i:j + 1]
                 out.append(dict(t=float(uu[i]), T=float(T), peak=float(vv[i]), stance_min=float(np.min(seg)), rom=float(vv[i] - np.min(seg))))
     return out

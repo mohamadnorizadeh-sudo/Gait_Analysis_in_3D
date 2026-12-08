@@ -131,9 +131,11 @@ class AngleModel:
         else:
             try:
                 d = pickle.load(open(path, 'rb'))
-            except (ImportError, ModuleNotFoundError, AttributeError) as e:
+            except Exception as e:  # noqa: BLE001
                 # v3.7.0: scikit-learn missing or a different version -> use the ridge copy saved beside the model
-                # (before, the pickle failed here and the ridge fallback inside it was unreachable)
+                # (before, the pickle failed here and the ridge fallback inside it was unreachable).
+                # Review fix 2026-12-08: a scikit-learn version mismatch can also raise ValueError/TypeError/KeyError
+                # while unpickling the trees, which skipped this fallback; any load error now tries the ridge copy.
                 alt = path.replace('.pkl', '_ridge.json')
                 print('angle model: %s (%s); using %s' % (type(e).__name__, e, alt))
                 d = json.load(open(alt))
