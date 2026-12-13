@@ -5,6 +5,31 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.9.0 - 2026-12-13 - participant ID and trial name for every recording
+
+**Why:** recordings were told apart only by their start time, so linking a session to a person and a trial depended on
+notes. The participant is now a code (P01), never a name, and is stored with the data.
+
+**Changed:**
+- `scripts/start_side_session.sh [PARTICIPANT] [TRIAL]` (or env `PARTICIPANT` / `TRIAL`). With neither given, a display
+  and `zenity`, ONE dialog asks for both (Cancel starts nothing). Without zenity or a display it records as `unknown` /
+  `trial` and prints a note. The last participant is kept in `runs/LAST_PARTICIPANT`; zenity forms cannot pre-fill a field,
+  so the dialog text names it and an empty first field reuses it. Both values: `[A-Za-z0-9_-]`, max 24 chars, else `_`.
+- Folder `runs/side_session_YYYYmmdd_HHMMSS_<participant>_<trial>` (old prefix first; old folders unchanged).
+- `scripts/07_side_session.py --participant --trial`: in `config.json` with `started_utc` and `started_qatar`; banner
+  "P01 · normal_walk · REC 00:42" across the top 44 px of the live window (the L/R labels moved down below it) and the
+  web snapshot; participant, trial and elapsed time in the web header and report.
+- `gait3d/knee_log.py`: `knee_angles_<QatarStart>_<participant>_<trial>.csv`, columns unchanged (`gait_report.py` globs
+  `knee_angles_*.csv`, still finds old and new). New `gait3d/session_id.py` holds the pure helpers.
+- `config/side.env`: `SAVE_VIDEO=1`; 0 passes the existing `--no-video` (skips `raw.mp4` only).
+- `stop_side_session.sh` prints the stopped session's participant and trial (from `config.json`, else the folder name).
+- Participant/trial may contain `_`, so the folder name alone cannot always be split; `config.json` is authoritative.
+
+**Not tested:** on the Pi with cameras (live window, web page, real zenity dialog, desktop icon). Tests cover sanitising,
+names, config fields, the banner on a synthetic frame; the shell script was checked with `bash -n` and a dry run.
+
+---
+
 ## v3.8.2 - 2026-12-13 - real camera-move test: board recalibration fails, v3 retrained for the glued position
 
 **Why:** the cameras had moved (spacing 92.5 -> 85 cm); the user glued them and asked for the old model at this position.

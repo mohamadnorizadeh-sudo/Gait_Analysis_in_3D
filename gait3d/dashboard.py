@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import html
 import io
 import json
 import threading
@@ -38,6 +39,8 @@ class LiveData:
         self.jpeg = None
         self.csv_path = None
         self.subject = {}
+        self.session = {}                        # v3.9.0: {'participant', 'trial'}; rec_start (monotonic) for elapsed
+        self.rec_start = None
         self.step_min_peak, self.step_min_gap_s = step_min_peak, step_min_gap_s
 
     def reset(self):
@@ -70,7 +73,9 @@ class LiveData:
                     "L": [None if v["L"] is None else round(v["L"], 1) for _, v in pts],
                     "R": [None if v["R"] is None else round(v["R"], 1) for _, v in pts],
                     "status": self.status, "fps": round(self.fps, 1),
-                    "now": round(self.hist[-1][0], 3) if self.hist else 0.0}
+                    "now": round(self.hist[-1][0], 3) if self.hist else 0.0,
+                    "participant": self.session.get("participant", ""), "trial": self.session.get("trial", ""),
+                    "rec_s": round(time.monotonic() - self.rec_start, 1) if self.rec_start is not None else None}
 
     def _peaks(self, series):
         """Swing-phase peaks: local maxima above step_min_peak, >= step_min_gap_s apart."""
@@ -86,7 +91,7 @@ class LiveData:
 
     def summary(self):
         with self.lock:
-            out = {"duration_s": round(self.hist[-1][0], 1) if self.hist else 0.0, "subject": self.subject, "legs": {}}
+            out = {"duration_s": round(self.hist[-1][0], 1) if self.hist else 0.0, "subject": self.subject, "session": self.session, "legs": {}}
             for s in SIDES:
                 v = np.array([p[1] for p in self.all[s]])
                 if v.size < 5:
@@ -113,6 +118,24 @@ class LiveData:
 # ---------------------------------------------------------------------- #
 # Pi screen
 # ---------------------------------------------------------------------- #
+BANNER_H = 44
+
+
+def draw_banner(img, text, recording=True, tick=0, height=BANNER_H):
+    """v3.9.0: dark translucent strip across the top `height` rows with `text` (and a red REC dot that blinks with
+    `tick`). Changes only those rows, in place; cost is one small blend and one putText per frame."""
+    h = min(height, img.shape[0])
+    strip = img[:h]
+    cv2.addWeighted(strip, 0.25, np.zeros_like(strip), 0.0, 0, dst=strip)       # keep 25 % of the image underneath
+    x = 12
+    if recording:
+        if tick % 2 == 0:
+            cv2.circle(img, (x + 9, h // 2), 9, (0, 0, 255), -1)
+        x += 30
+    cv2.putText(img, text, (x, h - 12), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
+    return img
+
+
 def _graph(img, x0, y0, w, h, data: LiveData, side, ymax=120.0):
     cv2.rectangle(img, (x0, y0), (x0 + w, y0 + h), (40, 40, 40), -1)
     for a in range(0, int(ymax) + 1, 30):
@@ -172,7 +195,7 @@ canvas{width:100%;height:220px;display:block}img{width:100%;border-radius:6px}
 button,a.b{background:#2c2c2c;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;text-decoration:none}
 .row{display:flex;gap:16px;align-items:baseline}
 </style></head><body>
-<header><h1>Gait 3D &mdash; live knee flexion</h1><span class="st" id="st"></span>
+<header><h1>Gait 3D &mdash; live knee flexion</h1><span id="who" style="font-size:20px;font-weight:600;color:#fff"></span><span class="st" id="st"></span>
 <span style="flex:1"></span><button onclick="fetch('/api/reset',{method:'POST'})">Reset session</button>
 <a class="b" href="/session.csv">Download CSV</a><a class="b" href="/report" target="_blank">Session report</a></header>
 <main><div class="card"><img id="cam" src="/snapshot.jpg" alt="camera"></div>
@@ -190,6 +213,7 @@ async function tick(){try{const r=await fetch('/api/live?since='+last);const d=a
 if(d.t.length){if(last>=0&&d.t[0]<last-1){buf={t:[],L:[],R:[]}}buf.t.push(...d.t);buf.L.push(...d.L);buf.R.push(...d.R);last=d.t[d.t.length-1]}
 while(buf.t.length&&buf.t[buf.t.length-1]-buf.t[0]>W){buf.t.shift();buf.L.shift();buf.R.shift()}
 for(const s of['L','R']){let v=null;for(let i=buf[s].length-1;i>=0;i--){if(buf[s][i]!==null){v=buf[s][i];break}}document.getElementById('v'+s).textContent=v===null?'--':Math.round(v)}
+if(d.participant!==undefined){const e=d.rec_s,m=e===null||e===undefined?'':'  \u00b7  REC '+String(Math.floor(e/60)).padStart(2,'0')+':'+String(Math.floor(e%60)).padStart(2,'0');document.getElementById('who').textContent=d.participant+' \u00b7 '+d.trial+m}
 document.getElementById('st').textContent=d.status+'  |  '+d.fps+' fps';draw('cL','L','#00aaff');draw('cR','R','#ff8c00')}catch(e){document.getElementById('st').textContent='connection lost - retrying'}}
 setInterval(tick,250);setInterval(()=>{document.getElementById('cam').src='/snapshot.jpg?'+Date.now()},400);
 </script></body></html>"""
@@ -209,10 +233,12 @@ def report_html(s):
     symh = (f"<h3>Symmetry</h3><table><tr><td>ROM difference L-R (deg)</td><td><b>{sym['rom_diff_L_minus_R']}</b></td></tr>"
             f"<tr><td>p95 flexion difference L-R (deg)</td><td><b>{sym['peak_diff_L_minus_R']}</b></td></tr></table>") if sym else ""
     subj = s.get("subject") or {}
+    who = s.get("session") or {}
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Gait session report</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;color:#222}}table{{border-collapse:collapse;width:100%}}
 td{{border-bottom:1px solid #ddd;padding:6px}}h1{{font-size:22px}}.n{{color:#666;font-size:12px}}</style></head><body>
 <h1>Gait session report &mdash; knee flexion</h1>
+<p>Participant: <b>{html.escape(str(who.get('participant', '?')))}</b> &nbsp; Trial: <b>{html.escape(str(who.get('trial', '?')))}</b></p>
 <p>Date: {time.strftime('%Y-%m-%d %H:%M')} &nbsp; Duration: {s['duration_s']} s &nbsp;
 Thigh/shin (mm): L {subj.get('L', '?')} &nbsp; R {subj.get('R', '?')}</p>
 {leg('L', 'Left knee')}{leg('R', 'Right knee')}{symh}

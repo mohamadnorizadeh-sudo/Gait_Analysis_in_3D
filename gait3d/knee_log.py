@@ -3,6 +3,7 @@
 One file per run in ~/gait_data/knee_angles/, named by the session's start in Qatar time:
 
     knee_angles_2026-11-24_12-30-05.csv
+    knee_angles_2026-11-24_12-30-05_P01_normal_walk.csv     (v3.9.0: with participant and trial)
 
     actual_time_qatar,session_time_s,left_knee_deg,right_knee_deg
     2026-11-24 12:30:05.112,0.000,8.4,10.1
@@ -35,11 +36,16 @@ def frame_wall_time(t_frame):
     return time.time()
 
 
+def knee_file_name(start, suffix=''):
+    """knee_angles_<QatarStart>[_<suffix>].csv; the date-time stays first so files sort by time."""
+    return 'knee_angles_%s%s.csv' % (start.strftime('%Y-%m-%d_%H-%M-%S'), '_' + suffix if suffix else '')
+
+
 class KneeLog:
-    def __init__(self, folder=DEFAULT_DIR, start_wall=None):
+    def __init__(self, folder=DEFAULT_DIR, start_wall=None, suffix=''):
         os.makedirs(folder, exist_ok=True)
         start = datetime.fromtimestamp(time.time() if start_wall is None else start_wall, QATAR)
-        self.path = os.path.join(folder, 'knee_angles_%s.csv' % start.strftime('%Y-%m-%d_%H-%M-%S'))
+        self.path = os.path.join(folder, knee_file_name(start, suffix))
         self.f = open(self.path, 'w', newline='', buffering=1)          # line-buffered: rows survive a crash
         self.w = csv.writer(self.f)
         self.w.writerow(HEADER)

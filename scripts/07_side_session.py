@@ -4,7 +4,10 @@
 Pi screen: cam0 | cam1 with hip-knee-ankle drawn + live knee-angle graphs.
 Web: same dashboard as before (http://<pi>:8080).  Records raw video, all keypoints and angles.
 
-  python3 scripts/07_side_session.py --out runs/side_session_X [--markers] [--seconds 600]
+  python3 scripts/07_side_session.py --participant P01 --trial normal_walk [--out runs/side_session_X] [--markers] [--seconds 600]
+
+v3.9.0: --participant/--trial go into the folder name, config.json (with the start in UTC and Qatar time), the knee CSV
+name, a banner on the Pi window and the web page.
 
 Stand still and straight for ~3 s in the first 10 s (sets 0 deg), then work as usual.
 
@@ -19,11 +22,16 @@ import cv2
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from gait3d.camera import ShmStereoSource
-from gait3d.dashboard import LiveData, WebDashboard, render_screen
+from gait3d.dashboard import BANNER_H, LiveData, WebDashboard, draw_banner, render_screen
+from gait3d import session_id
 from gait3d.side2d import JOINTS, PlaneMap, SideConfig, SideTracker
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--out', default=time.strftime('runs/side_session_%Y%m%d_%H%M%S'))
+START_EPOCH = time.time()
+ap.add_argument('--participant', default=session_id.DEFAULT_PARTICIPANT,
+                help='v3.9.0: participant code such as P01 (not a name); [A-Za-z0-9_-], max 24 chars')
+ap.add_argument('--trial', default=session_id.DEFAULT_TRIAL, help='v3.9.0: trial name, e.g. normal_walk')
+ap.add_argument('--out', default=None, help='default: runs/side_session_<date>_<time>_<participant>_<trial>')
 ap.add_argument('--hef', default='/usr/share/hailo-models/yolov8m_pose_h10.hef')
 ap.add_argument('--planes', default='config/side_planes.json')
 ap.add_argument('--markers', action='store_true', help='snap hip/knee/ankle to white tape markers')
@@ -44,6 +52,10 @@ ap.add_argument('--knee-dir', default='~/gait_data/knee_angles',
 ap.add_argument('--model', default='config/angle_model.pkl',
                 help='v3.3.1 learned angle model from train_angle_model.py; shown when present, "" = off')
 a = ap.parse_args()
+a.participant = session_id.sanitize(a.participant, session_id.DEFAULT_PARTICIPANT)
+a.trial = session_id.sanitize(a.trial, session_id.DEFAULT_TRIAL)
+if a.out is None:
+    a.out = os.path.join('runs', session_id.folder_name(START_EPOCH, a.participant, a.trial))
 
 from gait3d.hailo_pose import HailoPoseEstimator
 hp = HailoPoseEstimator(a.hef)
@@ -92,7 +104,8 @@ if a.model and os.path.exists(a.model):
         print('[side] WARNING:', model.view_warning, flush=True)
 os.makedirs(a.out, exist_ok=True)
 with open(os.path.join(a.out, 'config.json'), 'w') as f:
-    json.dump({'source': src_map, 'markers': a.markers, 'planes': sorted(planes.planes), 'started': time.ctime(),
+    json.dump({**session_id.session_meta(a.participant, a.trial, START_EPOCH),
+               'save_video': not a.no_video, 'source': src_map, 'markers': a.markers, 'planes': sorted(planes.planes), 'started': time.ctime(),
                'model': (a.model + ' (' + model.kind + ')') if model else None,
                'model_feature_version': model.version if model else None,
                'planes_file': a.planes, 'planes_file_time': time.ctime(planes_time) if planes_time else None,
@@ -100,6 +113,7 @@ with open(os.path.join(a.out, 'config.json'), 'w') as f:
                'model_view_warning': model.view_warning if model else None}, f)
 live = LiveData()
 live.csv_path = os.path.join(a.out, 'angles.csv')
+live.session = {'participant': a.participant, 'trial': a.trial}
 web = WebDashboard(live, a.web_port).start() if a.web_port else None
 fcsv = open(live.csv_path, 'w', newline='')
 w = csv.writer(fcsv)
@@ -108,7 +122,8 @@ fkp = open(os.path.join(a.out, 'keypoints.jsonl'), 'w')
 klog = None
 if a.knee_dir:
     from gait3d.knee_log import KneeLog
-    klog = KneeLog(os.path.expanduser(a.knee_dir))
+    klog = KneeLog(os.path.expanduser(a.knee_dir), start_wall=START_EPOCH,
+                  suffix=session_id.file_suffix(a.participant, a.trial))
     print('[side] knee CSV:', klog.path, flush=True)
 vid = None
 STOP = []
@@ -120,6 +135,8 @@ COL = {'L': (255, 170, 0), 'R': (0, 140, 255)}
 t_end, n, t_fps, fps = time.time() + a.seconds, 0, time.time(), 0.0
 print('[side] planes:', sorted(planes.planes) or 'NONE (uncalibrated pixels)', '| markers' if a.markers else '',
       '| model: %s (%s)' % (a.model, model.kind) if model else '| model: none (plane method)', flush=True)
+live.rec_start = rec_start = time.monotonic()
+print('[side] participant %s | trial %s' % (a.participant, a.trial), flush=True)
 try:
     with ShmStereoSource() as src:
         while time.time() < t_end and not STOP:
@@ -153,8 +170,10 @@ try:
                 for q in p:
                     cv2.circle(vis, q, 6, COL[s], -1)
                 txt = '--' if shown[s] is None else f'{shown[s]:.0f}'
-                cv2.putText(vis, f'{s} {txt}' + (' ML' if model else ''), (dx + 8, 34), cv2.FONT_HERSHEY_SIMPLEX, 1.0,
+                cv2.putText(vis, f'{s} {txt}' + (' ML' if model else ''), (dx + 8, BANNER_H + 34), cv2.FONT_HERSHEY_SIMPLEX, 1.0,
                             COL[s], 2)
+            rec_s = time.monotonic() - rec_start
+            draw_banner(vis, session_id.banner_text(a.participant, a.trial, rec_s), tick=int(rec_s))
             n += 1
             if time.time() - t_fps > 2:
                 fps, n, t_fps = n / (time.time() - t_fps), 0, time.time()
