@@ -5,6 +5,23 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.8.2 - 2026-12-13 - real camera-move test: board recalibration fails, v3 retrained for the glued position
+
+**Why:** the cameras had moved (spacing 92.5 -> 85 cm); the user glued them and asked for the old model at this position.
+
+**Measured** (`validation/recal_20261213/`): at the new position the v4 plane model with a fresh board calibration was
+worse than v3 (L 6.7 / R 13.1 deg median vs 5.2 / 5.2); board placement alone changes the calibrated camera angles by
+3-7 deg. v4 and `recalibrate.py` stay in the repo but are NOT used live.
+
+**Live model on the Pi:** v3 own-leg retrained on the November walks + 13 Dec session 1. On the untouched 13 Dec
+session 2: L 5.1 deg (47 % within 5), R 4.1 deg (56 %); November-only model: L 4.6 (51 %), R 8.7 (30 %). Previous live
+model kept as `config/angle_model_v370_nov.pkl`.
+
+**Open:** Pi power (low-voltage events with cameras on 13 Dec morning); knee-bend clock sync was weak (r 0.75) in both
+sessions; re-aim overlay and rotation-invariant plane features not built.
+
+---
+
 ## v3.8.1 - 2026-12-13 - recalibration checks the tape-measured camera spacing
 
 **Why:** the user proposed entering the camera spacing before each test. Spacing alone cannot calibrate (tilt is not
