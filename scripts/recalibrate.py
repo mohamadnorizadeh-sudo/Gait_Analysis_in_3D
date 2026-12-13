@@ -18,6 +18,7 @@ both camera views show the whole pattern; keep still while it captures. See docs
 """
 import argparse
 import filecmp
+import json
 import os
 import re
 import shutil
@@ -106,6 +107,9 @@ def main():
     ap.add_argument('--no-stop', action='store_true', help='do not stop a running side session')
     ap.add_argument('--dry-run', action='store_true', help='do everything except saving')
     ap.add_argument('--model', default='config/angle_model.pkl', help='checked against the new camera view')
+    ap.add_argument('--measured-cm', type=float, help='tape-measured distance between the two lens centres (cm); the '
+                    'calibration is refused when the board disagrees with it by more than --spacing-tol-cm')
+    ap.add_argument('--spacing-tol-cm', type=float, default=3.0)
     a = ap.parse_args()
     os.chdir(REPO)                       # stereo_sagittal_calib.py writes runs/stereo_calib/ relative to here
 
@@ -163,6 +167,15 @@ def main():
                  'changed. Check that the whole pattern is visible in both views, no finger on the squares, good '
                  'light, then run again.')
 
+    # v3.8.1: the user's tape measure as an independent check of the board calibration (it sees spacing only, not tilt)
+    board_cm = next((float(m.group(1)) for ln in log for m in [re.match(r'camera baseline ([\d.]+) cm', ln)] if m), None)
+    if a.measured_cm is not None and board_cm is not None:
+        d = board_cm - a.measured_cm
+        print('      camera spacing: board %.1f cm, tape measure %.1f cm, difference %+.1f cm' % (board_cm, a.measured_cm, d))
+        if abs(d) > a.spacing_tol_cm:
+            sys.exit('NOT SAVED: the board calibration disagrees with the measured camera spacing by more than %g cm. '
+                     'Nothing was changed. Hold the board more upright and facing the cameras, then run again.'
+                     % a.spacing_tol_cm)
     new_pm = PlaneMap.load(tp)
     lines, worst = compare(geometry(old_pm), geometry(new_pm))
     print('[4/5] new calibration vs previous (%s):' % a.planes)
@@ -197,6 +210,8 @@ def main():
     shutil.copy(ts, a.stereo)
     print('[5/5] saved %s and %s; previous files backed up to %s (%s)' % (a.planes, a.stereo, root,
                                                                           ', '.join(map(os.path.basename, saved))))
+    json.dump(dict(time=stamp, board_cm=board_cm, measured_cm=a.measured_cm),
+              open(os.path.join(os.path.dirname(a.planes) or '.', 'camera_spacing.json'), 'w'))
     print('      to undo: cp %s/* %s/' % (root, os.path.dirname(a.planes) or '.'))
     print('      restart the session: scripts/start_side_session.sh')
 

@@ -5,6 +5,16 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.8.1 - 2026-12-13 - recalibration checks the tape-measured camera spacing
+
+**Why:** the user proposed entering the camera spacing before each test. Spacing alone cannot calibrate (tilt is not
+seen), but it is a quick independent check of the board calibration (13 Dec: tape 85 cm, board 85.0 cm).
+
+**Changed:** `scripts/recalibrate.py --measured-cm X` compares the board's camera spacing with the tape measure,
+refuses to save when they differ by more than 3 cm, and stores both in `config/camera_spacing.json`.
+
+---
+
 ## v3.8.0 - 2026-12-13 - camera-position-independent angle model (plane features) + 2-minute recalibration
 
 **What was wrong:** the learned model's features (version 3) are raw image pixels, so they encode where each camera
