@@ -14,6 +14,18 @@ predicted from the other leg's movement in symmetric walking, which would fail f
 camera: knee and ankle relative to that leg's hip / its own length (4), the leg's 3 confidences, its raw 2D knee
 angle, log of its length in pixels, thigh/shank length ratio and a seen flag -> 11 per camera, 22 per frame, 66 with
 frames k-1 and k-2. A camera that does not see the leg gives zeros with seen = 0 (not stale values).
+
+Plane-rectified features (FEATURE_VERSION 4, v3.8.0): the same 66 own-leg features, but computed from the hip, knee
+and ankle AFTER mapping each camera's pixels into that leg's sagittal plane with the board calibration
+(config/side_planes.json: fisheye undistortion + homography, gait3d/plane_view.py), in a canonical frame: x forward
+(towards the walker), y up, cm, the same for both legs and cameras. So positions are relative to the hip / leg length
+in the plane, the 2D angle is the in-plane flexion, the log length is in plane cm (approximate scale, see
+plane_view.py) instead of pixels. Then 4 view descriptors per camera for frame k (8): the camera's yaw off a true side
+view and its pitch (radians, from the calibration) and the camera's position on the plane relative to the hip / leg
+length (forward, up) -> 74 features. For points in the plane the first 66 do not change when a camera moves and is
+recalibrated (tests/test_plane_features.py); the descriptors let a model learn residual view-dependent keypoint bias,
+which needs training data from more than one camera position. A version-4 model refuses to run without the planes
+(PlanesMissing); it never falls back to raw pixels.
 """
 from collections import deque
 
@@ -22,9 +34,12 @@ import pickle
 
 import numpy as np
 
+from .plane_view import PlaneFrames, PlanesMissing
+
 LEGS = ((11, 13, 15), (12, 14, 16))
 FEATURE_VERSION = 2              # both-leg features (models trained before v3.7.0)
 OWN_FEATURE_VERSION = 3          # own-leg features (v3.7.0)
+PLANE_FEATURE_VERSION = 4        # own-leg features in the calibrated sagittal plane + view descriptors (v3.8.0)
 CONTEXT = 3                      # frames k, k-1, k-2
 MIN_CONF = 0.3                   # a leg point below this in either camera -> no model value for that frame
 
@@ -103,10 +118,42 @@ def own_features(P, j):
     return np.hstack(lag)
 
 
-def leg_features(P, version):
-    """[X for the left knee, X for the right knee] for a model of this feature version."""
+def view_features(R, j, frames):
+    """(N, 8) view descriptors of leg j at frame k (v3.8.0): per camera yaw and pitch (rad) of the camera relative to
+    the sagittal plane, and the foot of the camera's perpendicular on the plane relative to the hip / leg length
+    (invariant to where the board was held); zeros where the camera does not see the leg. R = frames.rectify(P)."""
+    h, k, a = LEGS[j]
+    out = []
+    for ci, cam in enumerate(('cam0', 'cam1')):
+        v = frames.view['%s:%s' % (cam, 'LR'[j])]
+        xy, c = R[:, ci, :, :2], R[:, ci, :, 2]
+        L = np.linalg.norm(xy[:, h] - xy[:, k], axis=1) + np.linalg.norm(xy[:, k] - xy[:, a], axis=1) + 1e-6
+        seen = np.all(np.nan_to_num(c[:, [h, k, a]], nan=0.0) >= MIN_CONF, axis=1)
+        with np.errstate(invalid='ignore'):
+            f = (v['foot'][None] - xy[:, h]) / L[:, None]
+        X = np.column_stack([np.full(len(R), np.radians(v['yaw'])), np.full(len(R), np.radians(v['pitch'])), f])
+        X[~seen] = 0.0
+        out.append(X)
+    return np.nan_to_num(np.hstack(out), nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def plane_features(P, j, frames, R=None):
+    """(N, 2, 17, 3) image pixels -> (N, 74): own-leg features of leg j in the canonical plane frame (66, frames k,
+    k-1, k-2) + view descriptors of frame k (8). frames = PlaneFrames of the CURRENT calibration (v3.8.0).
+    R = frames.rectify(P) if already computed."""
+    R = frames.rectify(P) if R is None else R
+    return np.hstack([own_features(R, j), view_features(R, j, frames)])
+
+
+def leg_features(P, version, frames=None):
+    """[X for the left knee, X for the right knee] for a model of this feature version (frames: PlaneFrames, v4)."""
     if version == OWN_FEATURE_VERSION:
         return [own_features(P, 0), own_features(P, 1)]
+    if version == PLANE_FEATURE_VERSION:
+        if frames is None:
+            raise PlanesMissing('feature version 4 needs the board calibration (PlaneFrames)')
+        R = frames.rectify(P)
+        return [plane_features(P, 0, frames, R), plane_features(P, 1, frames, R)]
     X = features(P)
     return [X, X]
 
@@ -121,9 +168,12 @@ def valid(P):
 
 
 class AngleModel:
-    """Loads a model saved by train_angle_model.py; predicts (L, R) frame by frame or for a sequence."""
+    """Loads a model saved by train_angle_model.py; predicts (L, R) frame by frame or for a sequence.
 
-    def __init__(self, path):
+    planes (v3.8.0): a PlaneMap or a path to side_planes.json; required by feature-version-4 models (PlanesMissing
+    otherwise), ignored by versions 2 and 3."""
+
+    def __init__(self, path, planes=None):
         d = None
         if path.endswith('.json'):
             d = json.load(open(path))
@@ -153,8 +203,17 @@ class AngleModel:
                 except ImportError:
                     self.kind = 'ridge'
         self.version = d.get('feature_version')
-        if self.version not in (FEATURE_VERSION, OWN_FEATURE_VERSION):
+        if self.version not in (FEATURE_VERSION, OWN_FEATURE_VERSION, PLANE_FEATURE_VERSION):
             raise ValueError(f"model feature_version {self.version} unknown: retrain")
+        self.frames, self.train_views, self.view_warning = None, d.get('views'), None
+        if self.version == PLANE_FEATURE_VERSION:
+            from .side2d import PlaneMap
+            if planes is None:
+                raise PlanesMissing('%s is a plane-rectified model (feature version 4): give the board calibration '
+                                    '(config/side_planes.json)' % path)
+            pm = PlaneMap.load(planes) if isinstance(planes, str) else planes
+            self.frames = PlaneFrames(pm)               # raises PlanesMissing if incomplete
+            self.view_warning = view_check(self.frames, self.train_views)
         self.buf = deque(maxlen=CONTEXT)
 
     def predict_features(self, Xs):
@@ -165,7 +224,7 @@ class AngleModel:
         return np.column_stack([X @ np.array(w, float) + float(c) for X, w, c in zip(Xs, W, b)])
 
     def predict_sequence(self, P):
-        Y = self.predict_features(leg_features(P, self.version))
+        Y = self.predict_features(leg_features(P, self.version, self.frames))
         Y[~valid(P)] = np.nan
         return Y
 
@@ -176,6 +235,20 @@ class AngleModel:
         seq = list(self.buf)
         seq = [seq[0]] * (CONTEXT - len(seq)) + seq
         P = np.array(seq)
-        y = self.predict_features([X[-1:] for X in leg_features(P, self.version)])[0]
+        y = self.predict_features([X[-1:] for X in leg_features(P, self.version, self.frames)])[0]
         ok = valid(P[-1:])[0]
         return tuple(float(np.clip(y[j], -10, 150)) if ok[j] else None for j in range(2))
+
+
+def view_check(frames, train_views, max_deg=15.0):
+    """Warning text when the current camera view is outside the range the model was trained on (its augmentation
+    included), else None. train_views: {plane key: [min yaw, max yaw, min pitch, max pitch]} saved with the model."""
+    if not train_views:
+        return None
+    bad = []
+    for k, v in frames.view.items():
+        r = train_views.get(k)
+        if r and not (r[0] - max_deg <= v['yaw'] <= r[1] + max_deg and r[2] - max_deg <= v['pitch'] <= r[3] + max_deg):
+            bad.append('%s yaw %.0f / pitch %.0f deg (trained %.0f..%.0f / %.0f..%.0f)' % (k, v['yaw'], v['pitch'], *r))
+    return ('camera view outside the trained range (+-%g deg): ' % max_deg + '; '.join(bad)
+            + ' - the angles may be biased; record a new reference session and retrain') if bad else None

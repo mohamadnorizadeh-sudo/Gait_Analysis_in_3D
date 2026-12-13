@@ -7,6 +7,11 @@ Web: same dashboard as before (http://<pi>:8080).  Records raw video, all keypoi
   python3 scripts/07_side_session.py --out runs/side_session_X [--markers] [--seconds 600]
 
 Stand still and straight for ~3 s in the first 10 s (sets 0 deg), then work as usual.
+
+v3.8.0: a plane-rectified model (feature version 4) gets the board calibration (--planes); without complete planes it
+is NOT used (the plane method is shown instead, never raw pixels). config.json records the model's feature version
+and the calibration's time; a warning is printed (and shown in the status line) when the planes are missing or older
+than the newest board capture in runs/stereo_calib (run scripts/recalibrate.py).
 Stop with Ctrl+C / SIGTERM / q in the window (files are closed cleanly).
 """
 import argparse, csv, json, os, signal, sys, time
@@ -46,6 +51,32 @@ ROT = {0: None, 90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTAT
 rot = lambda im, r: im if ROT[r % 360] is None else cv2.rotate(im, ROT[r % 360])
 src_map = dict(kv.split('=') for kv in a.source.split(','))
 planes = PlaneMap.load(a.planes)
+
+
+def planes_check(path, calib_dir='runs/stereo_calib'):
+    """v3.8.0: (file time, 'created' of the planes, warning or None). A board capture newer than the planes means a
+    recalibration was started but not saved, or the planes were restored from an older backup."""
+    if not os.path.exists(path):
+        return None, None, 'NO PLANE CALIBRATION (%s missing): run scripts/recalibrate.py' % path
+    mt = os.path.getmtime(path)
+    created = sorted(set(str(v.get('created')) for v in planes.planes.values())) or None
+    newest = 0.0
+    for root, _, files in os.walk(calib_dir):
+        for fn in files:
+            newest = max(newest, os.path.getmtime(os.path.join(root, fn)))
+    warn = None
+    if not all(f'{c}:{s}' in planes.planes for c in ('cam0', 'cam1') for s in 'LR'):
+        warn = 'PLANE CALIBRATION INCOMPLETE (%s): run scripts/recalibrate.py' % path
+    elif newest > mt + 60:
+        warn = 'PLANES OLDER THAN THE NEWEST BOARD CAPTURE (%s, planes %s): run scripts/recalibrate.py' % (
+            time.strftime('%Y-%m-%d %H:%M', time.localtime(newest)),
+            time.strftime('%Y-%m-%d %H:%M', time.localtime(mt)))
+    return mt, created, warn
+
+
+planes_time, planes_created, planes_warn = planes_check(a.planes)
+if planes_warn:
+    print('\n' + '!' * 78 + '\n[side] WARNING: ' + planes_warn + '\n' + '!' * 78 + '\n', flush=True)
 tracker = SideTracker(planes, SideConfig(source=src_map, markers=a.markers, marker_joints=a.marker_joints,
                                              shank_seed=a.shank_seed,
                                              marker_radius_px=a.marker_radius, marker_v_min=a.marker_vmin,
@@ -54,13 +85,19 @@ model = None
 if a.model and os.path.exists(a.model):
     from gait3d.angle_model import AngleModel
     try:
-        model = AngleModel(a.model)
-    except Exception as e:                                  # wrong feature version, missing file parts, ...
+        model = AngleModel(a.model, planes=planes)       # v3.8.0: planes used by feature-version-4 models only
+    except Exception as e:                                  # wrong feature version, missing planes, file parts, ...
         print('[side] angle model NOT used:', e, flush=True)
+    if model is not None and model.view_warning:
+        print('[side] WARNING:', model.view_warning, flush=True)
 os.makedirs(a.out, exist_ok=True)
 with open(os.path.join(a.out, 'config.json'), 'w') as f:
     json.dump({'source': src_map, 'markers': a.markers, 'planes': sorted(planes.planes), 'started': time.ctime(),
-               'model': (a.model + ' (' + model.kind + ')') if model else None}, f)
+               'model': (a.model + ' (' + model.kind + ')') if model else None,
+               'model_feature_version': model.version if model else None,
+               'planes_file': a.planes, 'planes_file_time': time.ctime(planes_time) if planes_time else None,
+               'planes_created': planes_created, 'planes_warning': planes_warn,
+               'model_view_warning': model.view_warning if model else None}, f)
 live = LiveData()
 live.csv_path = os.path.join(a.out, 'angles.csv')
 web = WebDashboard(live, a.web_port).start() if a.web_port else None
@@ -121,7 +158,8 @@ try:
             n += 1
             if time.time() - t_fps > 2:
                 fps, n, t_fps = n / (time.time() - t_fps), 0, time.time()
-            status = ('stand still to set 0' if tracker.offset is None else 'tracking') + \
+            status = ('RECALIBRATE CAMERAS | ' if planes_warn else '') + \
+                     ('stand still to set 0' if tracker.offset is None else 'tracking') + \
                      f" | L {out['L'].status} | R {out['R'].status}"
             live.push(t, {s: shown[s] for s in 'LR' if shown[s] is not None}, status, fps, vis)
             if not a.headless and os.environ.get('DISPLAY'):

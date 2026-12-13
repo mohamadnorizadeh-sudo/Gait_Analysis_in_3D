@@ -5,6 +5,44 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.8.0 - 2026-12-13 - camera-position-independent angle model (plane features) + 2-minute recalibration
+
+**What was wrong:** the learned model's features (version 3) are raw image pixels, so they encode where each camera
+sits. The cameras get knocked when the walker is transported (13 Dec: spacing 92.5 -> 85 cm, yaw changes of 4-12 deg);
+the model then reads biased angles, and only retraining against a new reference video could fix that.
+
+**Changed:**
+- `gait3d/plane_view.py` (new): plane pose from a board homography, canonical sagittal frame (x forward, y up, cm,
+  same for both legs and cameras; forward sign taken from the calibration), rectification, camera-move and
+  calibration-error simulation, forward fisheye model. Needs stereo-board planes (`stereo_sagittal_calib.py`).
+- `gait3d/angle_model.py`: FEATURE_VERSION 4 "plane-rectified": the 66 own-leg features computed after mapping each
+  camera's hip/knee/ankle into that leg's calibrated plane (log length in plane cm), plus 8 view descriptors (per
+  camera: yaw off a side view, pitch, camera foot point relative to the hip / leg length) -> 74. `AngleModel(path,
+  planes=...)`: a version-4 model raises `PlanesMissing` without complete stereo planes (never raw pixels) and warns
+  when the camera view is outside its trained range. Versions 2/3 unchanged.
+- `scripts/train_angle_model.py`: `--features plane --planes ... [--planes-for REC PLANES]`, `--augment N` (camera
+  moves +-12 deg / +-8 cm on the plane, calibration error +-2 deg / +-1 cm, board +-5 cm and tilt +-5 deg; labels
+  untouched), `--compare` (v3 vs v4 leave-one-walk-out, strict scoring, desync, moved-camera stress test, table + JSON;
+  saves no model). Version-4 models record planes, their creation times and the trained view range. v3 output is
+  unchanged (checked: identical log on the 23 Nov walks).
+- `scripts/07_side_session.py`: passes the planes to the model; `config.json` records the model's feature version,
+  the planes file time and `created`; big warning (and "RECALIBRATE CAMERAS" in the status line) when planes are
+  missing/incomplete or older than the newest file in `runs/stereo_calib`.
+- `scripts/recalibrate.py` (new): stops the session, runs `stereo_sagittal_calib.py` with countdown and per-frame
+  progress, requires >= 8 of 20 frames in both cameras, prints spacing/angle changes vs the old calibration, backs up
+  to `config/backups/<stamp>/` (verified) before saving.
+- `docs/camera_recalibration.md` (new); `tests/test_plane_features.py` (new, 19 tests): on-plane features invariant to
+  random camera moves after recalibration (< 1e-6), v3 features not, model load / missing planes, augmentation.
+
+**Not yet measured:** accuracy on real data. Here only the code paths were run on the packed 23/24 Nov keypoints with
+SYNTHETIC planes (the real `config/side_planes.json` is on the Pi); those numbers mean nothing. The moved-camera test
+simulates moves for points on the leg planes and no view-dependent detector bias, so it checks the implementation,
+not real-world robustness; that needs a reference session after a real camera move. Check that the planes used for
+training match the cameras of the training sessions: the stored planes were made on 22 Nov 12:57 (after the 12:20
+re-aim); no later camera move is logged before the 23/24 Nov sessions, but none was checked for either.
+
+---
+
 ## v3.7.4 - 2026-12-08 - independent check: validation numbers corrected, two pipeline bugs fixed
 
 **Why:** the user asked for an independent agent to check and correct the code and process after a review found
