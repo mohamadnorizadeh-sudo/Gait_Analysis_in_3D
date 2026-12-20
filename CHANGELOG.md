@@ -5,6 +5,14 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.9.1 (20 Dec 2026): gait-lab validation of the model "trained with 1 person"
+
+* `validation/gait_lab_20261215/`: nine participants against the gait lab's markerless system (and the iPad).
+  Rollator swing peak within 5 deg of the lab on 28 % (L) / 35 % (R) of 1050 walking strides, median error 8.1 / 7.6 deg,
+  left knee reads 8.7 deg low. The model trained on one person does not carry over to other people.
+* Scoring scripts for a continuous two-leg lab reference (`score_lab.py`) and for the live model output (`score_live.py`).
+* No code change on the walker. Tag `trained-with-1-person`.
+
 ## v3.9.0 - 2026-12-13 - participant ID and trial name for every recording
 
 **Why:** recordings were told apart only by their start time, so linking a session to a person and a trial depended on
