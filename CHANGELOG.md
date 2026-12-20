@@ -5,6 +5,11 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.10.1 (20 Dec 2026): compact target bundle
+
+* `scripts/targets_unpack.py`: unpacks a compact bundle (half-degree values per frame, times from the recording) into
+  the target files, so the targets can reach the walker as a small text block.
+
 ## v3.10.0 (20 Dec 2026): training from per-frame target files ("trained with 9 persons")
 
 * `scripts/train_from_targets.py`: trains the own-leg model (feature version 3, same settings) from one target file per
