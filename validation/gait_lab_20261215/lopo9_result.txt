@@ -1,0 +1,43 @@
+P001 frames 2192 walking L/R 1170/1189, stiff L/R 540/337
+P002 frames 1972 walking L/R 947/973, stiff L/R 233/326
+P003 frames 1964 walking L/R 996/906, stiff L/R 315/248
+P004 frames 2182 walking L/R 945/660, stiff L/R 389/337
+P005 frames 2326 walking L/R 1123/1197, stiff L/R 449/456
+P006 frames 2105 walking L/R 1243/1182, stiff L/R 315/434
+P007 frames 1738 walking L/R 867/900, stiff L/R 254/190
+P008 frames 1621 walking L/R 833/899, stiff L/R 139/182
+P009 frames 2139 walking L/R 1110/1019, stiff L/R 269/279
+live 1-person  all    L: n  544/ 606 med  8.1 bias  -8.7 sd 14.8 in5  28% in10  62% stance +6.3
+live 1-person  all    R: n  506/ 563 med  7.6 bias  +2.2 sd 12.3 in5  35% in10  64% stance +7.2
+live 1-person  normal L: n  388/ 420 med  9.4 bias -12.0 sd 15.4 in5  24% in10  55% stance +6.4
+live 1-person  normal R: n  372/ 399 med  7.9 bias  +1.2 sd 13.3 in5  33% in10  63% stance +7.4
+live 1-person  stiff  L: n  156/ 186 med  6.6 bias  -0.3 sd  8.6 in5  38% in10  78% stance +6.2
+live 1-person  stiff  R: n  134/ 164 med  6.6 bias  +4.8 sd  8.4 in5  40% in10  66% stance +6.8
+LOPO walk      all    L: n  544/ 606 med  4.6 bias  -2.2 sd  7.4 in5  52% in10  83% stance +1.9
+LOPO walk      all    R: n  506/ 563 med  5.8 bias  -3.5 sd  7.2 in5  44% in10  80% stance +2.8
+LOPO walk      normal L: n  388/ 420 med  4.6 bias  -3.0 sd  7.5 in5  53% in10  82% stance +1.6
+LOPO walk      normal R: n  372/ 399 med  6.0 bias  -4.1 sd  7.2 in5  42% in10  79% stance +2.8
+LOPO walk      stiff  L: n  156/ 186 med  4.9 bias  -0.3 sd  7.0 in5  51% in10  85% stance +2.6
+LOPO walk      stiff  R: n  134/ 164 med  5.5 bias  -1.8 sd  7.0 in5  47% in10  84% stance +3.0
+LOPO walk_nostiff all    L: n  544/ 606 med  4.6 bias  -1.9 sd  7.9 in5  52% in10  83% stance +2.2
+LOPO walk_nostiff all    R: n  506/ 563 med  5.6 bias  -2.6 sd  7.4 in5  47% in10  80% stance +3.4
+LOPO walk_nostiff normal L: n  388/ 420 med  4.2 bias  -3.0 sd  7.6 in5  55% in10  83% stance +1.9
+LOPO walk_nostiff normal R: n  372/ 399 med  5.5 bias  -3.6 sd  7.0 in5  48% in10  81% stance +3.2
+LOPO walk_nostiff stiff  L: n  156/ 186 med  5.4 bias  +1.1 sd  7.9 in5  46% in10  83% stance +3.1
+LOPO walk_nostiff stiff  R: n  134/ 164 med  5.7 bias  -0.0 sd  7.7 in5  46% in10  80% stance +3.7
+LOPO all_frames all    L: n  544/ 606 med  4.4 bias  -3.1 sd  7.8 in5  56% in10  80% stance +2.2
+LOPO all_frames all    R: n  506/ 563 med  6.0 bias  -3.2 sd  7.6 in5  43% in10  76% stance +2.8
+LOPO all_frames normal L: n  388/ 420 med  4.4 bias  -3.7 sd  8.0 in5  56% in10  79% stance +2.0
+LOPO all_frames normal R: n  372/ 399 med  6.2 bias  -3.5 sd  7.8 in5  39% in10  74% stance +2.7
+LOPO all_frames stiff  L: n  156/ 186 med  4.3 bias  -1.6 sd  6.8 in5  55% in10  83% stance +2.7
+LOPO all_frames stiff  R: n  134/ 164 med  4.8 bias  -2.5 sd  7.2 in5  53% in10  81% stance +3.0
+per participant, LOPO walk (all strides): median |err| / within 5%
+P001 L new 3.4/70% bias -0.9 (old 6.3/39% bias -7.1) | R new 7.0/32% bias -7.5 (old 5.1/48% bias -5.5)
+P002 L new 6.1/45% bias -3.1 (old 13.3/12% bias -15.2) | R new 4.2/56% bias -1.2 (old 7.9/33% bias +2.2)
+P003 L new 6.8/24% bias -7.0 (old 11.3/11% bias -11.0) | R new 8.8/23% bias -8.1 (old 4.8/52% bias -1.1)
+P004 L new 3.7/61% bias +2.6 (old 5.2/45% bias +6.4) | R new 4.6/57% bias +1.7 (old 14.1/11% bias +13.8)
+P005 L new 3.6/59% bias +2.7 (old 4.9/50% bias -5.1) | R new 5.5/46% bias +4.0 (old 13.7/10% bias +11.8)
+P006 L new 9.5/32% bias -9.2 (old 18.7/4% bias -19.4) | R new 6.9/38% bias -6.7 (old 7.6/31% bias -3.0)
+P007 L new 5.8/44% bias -5.3 (old 9.4/22% bias -11.7) | R new 8.1/23% bias -5.7 (old 5.8/42% bias -0.7)
+P008 L new 3.4/63% bias +2.0 (old 7.7/26% bias -11.8) | R new 2.2/78% bias -0.6 (old 9.6/24% bias +5.3)
+P009 L new 3.8/67% bias -2.1 (old 6.7/36% bias -5.0) | R new 5.6/46% bias -5.6 (old 4.9/51% bias +1.4)

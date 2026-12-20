@@ -28,3 +28,14 @@ Frame-wise: walking and standing RMSE 11-12 deg; knee bends and squats 21-32 deg
 the model never saw deep flexion.
 
 Scripts (paths are those of the analysis workspace): `scripts/score_live.py` (against iPad), `scripts/score_lab.py`.
+
+## Next state: trained with 9 persons (estimate, no model installed yet)
+`scripts/lopo9.py`: the same feature set (version 3) trained on eight participants with the lab angle as target and
+tested on the ninth, for every participant (leave one participant out). Result in `lopo9_result.txt`.
+
+| training frames | L median / within 5 / within 10 | R median / within 5 / within 10 |
+|---|---|---|
+| model trained with 1 person (live) | 8.1 / 28 % / 62 % | 7.6 / 35 % / 64 % |
+| walking strides incl. stiff-knee | 4.6 / 52 % / 83 % | 5.8 / 44 % / 80 % |
+| walking strides without stiff-knee | 4.6 / 52 % / 83 % | 5.6 / 47 % / 80 % |
+| all frames incl. knee bends and squats | 4.4 / 56 % / 80 % | 6.0 / 43 % / 76 % |
