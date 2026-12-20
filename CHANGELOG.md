@@ -5,6 +5,16 @@ notebook `calibrate_capture.ipynb` is kept unchanged as the v1 reference.
 
 ---
 
+## v3.10.0 (20 Dec 2026): training from per-frame target files ("trained with 9 persons")
+
+* `scripts/train_from_targets.py`: trains the own-leg model (feature version 3, same settings) from one target file per
+  recording, so a reference made off the walker (the gait lab's angles, aligned and cut to walking strides) can train
+  the model on the walker itself with the scikit-learn version installed there. Saves the model, its ridge copy and a
+  label; prints a leave-one-recording-out frame RMSE.
+* Leave-one-participant-out estimate with the nine gait-lab participants (`validation/gait_lab_20261215`): swing peak
+  within 5 deg on 52 % (L) / 44 % (R) of strides, median error 4.6 / 5.8 deg, against 28 % / 35 % and 8.1 / 7.6 deg
+  for the model trained with 1 person. Stiff-knee strides are kept in training; knee bends and squats are left out.
+
 ## v3.9.1 (20 Dec 2026): gait-lab validation of the model "trained with 1 person"
 
 * `validation/gait_lab_20261215/`: nine participants against the gait lab's markerless system (and the iPad).
